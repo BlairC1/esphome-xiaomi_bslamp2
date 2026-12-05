@@ -6,6 +6,9 @@
 #include "light_transformer.h"
 #include "esphome/core/component.h"
 #include "esphome/components/ledc/ledc_output.h"
+#include "esphome/core/helpers.h"
+#include "esphome/core/log.h"
+#include <cmath>
 
 namespace esphome {
 namespace xiaomi {
@@ -23,10 +26,39 @@ class XiaomiBslamp2LightOutput : public Component, public light::LightOutput {
  public:
   void set_parent(LightHAL *light) { light_ = light; }
 
-  void set_night_light_color_temperature_calibration(float red, float green, float blue) {
-    night_light_calibration_ = {red, green, blue};
+  /**
+   * Night light (white) tint calibration. All zero gives the factory look.
+   * Works in "drive" space (1 - PWM level, larger = brighter channel):
+   *   tint    -10..10  negative = greener, positive = more magenta
+   *   warmth  -10..20  positive = warmer (more red, less blue)
+   *   level   -10..20  positive = brighter
+   */
+  void set_night_light_calibration(float tint, float warmth, float level) {
+    static const float BASE_DRIVE = 1.0f - 0.968f;
+    const float l = std::exp(level * 0.027f);
+    const float w = warmth * 0.027f;
+    const float t = tint * 0.035f;
+    auto level_for = [&](float drive) { return clamp(1.0f - drive, 0.920f, 0.980f); };
+    night_light_calibration_ = {
+        level_for(BASE_DRIVE * l * std::exp(w * 0.5f) * std::exp(t * 0.5f)),
+        level_for(BASE_DRIVE * l * std::exp(w * 0.25f) * std::exp(-t)),
+        level_for(BASE_DRIVE * l * std::exp(-w * 0.75f) * std::exp(t * 0.5f)),
+    };
+    tint_ = tint;
+    warmth_ = warmth;
+    level_ = level;
     color_handler_chain.set_night_light_color_temperature_calibration(night_light_calibration_);
     apply_current_state();
+  }
+  float get_night_light_tint() const { return tint_; }
+  float get_night_light_warmth() const { return warmth_; }
+  float get_night_light_level() const { return level_; }
+
+  void dump_config() override {
+    ESP_LOGCONFIG(TAG, "Bedside Lamp 2 light output:");
+    ESP_LOGCONFIG(TAG, "  Night light tint/warmth/level: %.1f / %.1f / %.1f", tint_, warmth_, level_);
+    ESP_LOGCONFIG(TAG, "  Night light RGB levels: %.3f / %.3f / %.3f", night_light_calibration_.red,
+                  night_light_calibration_.green, night_light_calibration_.blue);
   }
 
   /**
@@ -60,7 +92,7 @@ class XiaomiBslamp2LightOutput : public Component, public light::LightOutput {
   /**
    * Applies a requested light state to the physicial GPIO outputs.
    */
-  void write_state(light::LightState *state) {
+  void write_state(light::LightState *state) override {
     state_ = state;
     auto values = state->current_values;
 
@@ -88,6 +120,35 @@ class XiaomiBslamp2LightOutput : public Component, public light::LightOutput {
       write_state(state_);
   }
 
+  /**
+   * Show an RGB colour on the LEDs right now, bypassing the light state:
+   * nothing is saved, published or restored after a reboot. Meant for
+   * status feedback (e.g. during OTA, when the main loop is blocked).
+   * Call restore_state() to go back to the real light state.
+   */
+  void show_direct(float red, float green, float blue, float brightness) {
+    light::LightColorValues v;
+    v.set_color_mode(light::ColorMode::RGB);
+    v.set_state(1.0f);
+    v.set_brightness(brightness);
+    v.set_red(red);
+    v.set_green(green);
+    v.set_blue(blue);
+    ColorHandlerChain chain;
+    chain.set_night_light_color_temperature_calibration(night_light_calibration_);
+    chain.set_light_color_values(v);
+    light_->turn_on();
+    light_->set_state(&chain);
+  }
+
+  void restore_state() {
+    if (state_ != nullptr) {
+      write_state(state_);
+    } else {
+      light_->turn_off();
+    }
+  }
+
  protected:
   LightHAL *light_;
   light::LightState *state_{nullptr};
@@ -95,6 +156,9 @@ class XiaomiBslamp2LightOutput : public Component, public light::LightOutput {
   CallbackManager<void(std::string)> light_mode_callback_{};
   CallbackManager<void(light::LightColorValues)> state_callback_{};
   NightLightCalibration night_light_calibration_{DEFAULT_NIGHT_LIGHT_CALIBRATION};
+  float tint_{0.0f};
+  float warmth_{0.0f};
+  float level_{0.0f};
 };
 
 }  // namespace bslamp2

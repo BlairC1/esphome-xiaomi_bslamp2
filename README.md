@@ -1,3 +1,19 @@
+> **`lean` branch (BlairC1 fork).** A slimmed-down version of mmakaay's driver
+> that only uses ESPHome's public component interfaces, so it is less likely to
+> break on ESPHome updates. Differences from upstream:
+>
+> - No custom `LightState` subclass and no `light.disco_on/off` actions. Use
+>   `xiaomi_bslamp2.light.show_direct` / `xiaomi_bslamp2.light.restore` for status
+>   colours (e.g. during OTA); they don't save or publish the light state.
+> - No presets in C++ (`presets:`, `preset.activate`). Presets live in YAML as a
+>   template `select` entity; see `example.yaml`.
+> - Night light calibration is built in: `night_light: {tint, warmth, level}` on
+>   the light, plus the `xiaomi_bslamp2.night_light.calibrate` action for live
+>   tuning. Replaces the `night_calibration` RGB option and the calibration package.
+> - No YAML packages; `example.yaml` is a complete single-file config.
+>
+> Colour tables, transitions, night light and the front panel driver are unchanged.
+
 # ESPHome support for Xiaomi Mijia Bedside Lamp 2
 
 [ [Changelog](CHANGELOG.md) | [License](LICENSE.md) | [Code of conduct](CODE_OF_CONDUCT.md) ]

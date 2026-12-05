@@ -1,67 +1,370 @@
-# --------------------------------------------------------------------------
-# Substitutions
+# ==========================================================================
+# Xiaomi Mi Bedside Lamp 2 (MJCTD02YL) — lean single-file config
 #
-# These are substitutions as used by the configuration packages from below.
-# You can uncomment and update the ones that you want to modify.
-# --------------------------------------------------------------------------
+# The driver (light colour handling + front panel) comes from GitHub as an
+# external component. Everything else — behaviour, presets, OTA feedback,
+# night light calibration — is plain ESPHome YAML below.
+#
+# For a second lamp: change the two substitutions and the API key.
+# ==========================================================================
 
 substitutions:
   name: bedside-lamp
   friendly_name: Bedside Lamp
 
-  # Below are some default values as provided by the configuration packages.
-  # You can uncomment these and change them if you do not like the defaults.
-  # You can also take a look at the packages/* files directly, to find their
-  # full list of customizable substitutions.
+esphome:
+  name: ${name}
+  friendly_name: ${friendly_name}
+  comment: Xiaomi Mi Bedside Lamp 2
 
-  #light_name: RGBWW Light
-  #light_mode_text_sensor_name: Light Mode
-  #night_light_tint_name: Night Light Tint
-  #night_light_temperature_name: Night Light Temperature
-  #night_light_level_name: Night Light Level
+esp32:
+  board: esp32doit-devkit-v1
+  framework:
+    type: esp-idf
+    sdkconfig_options:
+      CONFIG_FREERTOS_UNICORE: y
+    advanced:
+      ignore_efuse_custom_mac: true
+      ignore_efuse_mac_crc: true
 
-# --------------------------------------------------------------------------
-# Load configuration packages
-#
-# These provide a convenient way to compose your device configuration from
-# some functional building blocks. Pick and mix the blocks that you need.
-#
-# For customization you can override options in your config or you can
-# copy the contents of these packages directly in your config file as
-# an example for your own customizations.
-#
-# Available packages are:
-# - core.yaml                        : core components & hardware setup
-# - behavior_default.yaml            : default device behavior
-# - night_light_calibration.yaml     : HA controls for night light calibration
-# - ota_feedback.yaml                : enable visual feedback during OTA updates
-# - activate_preset_svc.yaml         : 'activate_preset' service for Home Assistant
-# --------------------------------------------------------------------------
-
-packages:
-  bslamp2:
-    url: https://github.com/mmakaay/esphome-xiaomi_bslamp2
-    ref: release/2026.10.0
-    files:
-      - packages/core.yaml
-      - packages/behavior_default.yaml
-      - packages/night_light_calibration.yaml
-      - packages/ota_feedback.yaml
-      - packages/activate_preset_svc.yaml
-    refresh: 0s
-
-# --------------------------------------------------------------------------
-# Use your own preferences for these components.
-# --------------------------------------------------------------------------
+external_components:
+  - source: github://BlairC1/esphome-xiaomi_bslamp2@lean
+    components: [xiaomi_bslamp2]
+    refresh: 1d
 
 wifi:
   ssid: !secret wifi_ssid
   password: !secret wifi_password
+  fast_connect: true
+  power_save_mode: light
+
+logger:
+  level: INFO
 
 api:
+  reboot_timeout: 0s   # don't reboot (and flicker the LEDs) when HA is down
   encryption:
-    key: !secret api_encryption_key
+    key: !secret api_key
 
+# Blue while flashing, the panel shows progress, green on success, red
+# flash on failure. show_direct bypasses the light state, so nothing is
+# saved and the lamp doesn't come back blue/green after the reboot.
 ota:
-  platform: esphome
-  password: !secret ota_password
+  - platform: esphome
+    on_begin:
+      then:
+        - xiaomi_bslamp2.light.show_direct: { id: my_light, blue: 100%, brightness: 2% }
+    on_progress:
+      then:
+        - front_panel.set_level: !lambda return x / 100.0f;
+        - front_panel.update_leds:
+    on_end:
+      then:
+        - xiaomi_bslamp2.light.show_direct: { id: my_light, green: 100%, brightness: 2% }
+    on_error:
+      then:
+        - xiaomi_bslamp2.light.show_direct: { id: my_light, red: 100%, brightness: 2% }
+        - delay: 1s
+        - xiaomi_bslamp2.light.restore: my_light
+
+# --------------------------------------------------------------------------
+# Hardware
+# --------------------------------------------------------------------------
+
+i2c:
+  id: front_panel_i2c
+  sda: GPIO21
+  scl: GPIO19
+  scan: false
+
+output:
+  - platform: ledc
+    id: output_red
+    pin: GPIO13
+    frequency: 3000
+    channel: 0
+  - platform: ledc
+    id: output_green
+    pin: GPIO14
+    frequency: 3000
+    channel: 1
+  - platform: ledc
+    id: output_blue
+    pin: { number: GPIO5, ignore_strapping_warning: true }
+    frequency: 3000
+    channel: 2
+  - platform: ledc
+    id: output_white
+    pin: { number: GPIO12, ignore_strapping_warning: true }
+    frequency: 10000
+    channel: 4
+  # LED driver master switches
+  - platform: gpio
+    id: output_master1
+    pin: GPIO33
+  - platform: gpio
+    id: output_master2
+    pin: { number: GPIO4, mode: OUTPUT }
+  # Front panel illumination + level indicator (needed by front_panel.* actions)
+  - platform: xiaomi_bslamp2
+    id: my_front_panel_illumination
+
+xiaomi_bslamp2:
+  light:
+    red: output_red
+    green: output_green
+    blue: output_blue
+    white: output_white
+    master1: output_master1
+    master2: output_master2
+  front_panel:
+    i2c: front_panel_i2c
+    address: 0x2C
+    trigger_pin: GPIO16
+
+# --------------------------------------------------------------------------
+# Light
+# --------------------------------------------------------------------------
+
+light:
+  - platform: xiaomi_bslamp2
+    id: my_light
+    name: RGBWW Light
+    default_transition_length: 800ms
+    # 1% brightness = night light. Tint/warmth/level start here and are then
+    # tuned live from the number entities further down.
+    night_light:
+      tint: 0
+      warmth: 0
+      level: 0
+    on_brightness:
+      then:
+        - globals.set:
+            id: current_brightness
+            value: !lambda return x;
+        - script.execute: update_front_panel
+    effects:
+      - random:
+          name: Slow Random
+          transition_length: 30s
+          update_interval: 30s
+      - random:
+          name: Fast Random
+          transition_length: 3s
+          update_interval: 3s
+
+text_sensor:
+  # off / rgb / white / night
+  - platform: xiaomi_bslamp2
+    id: my_light_mode
+    name: Light Mode
+
+# --------------------------------------------------------------------------
+# Presets — a select entity in HA, and the colour button on the lamp.
+# Tap colour = next preset in the group; hold colour = switch group
+# (colours <-> whites). Each group remembers where it was.
+# To change presets, edit the options list and the table in apply_preset.
+# --------------------------------------------------------------------------
+
+globals:
+  - id: current_brightness       # target brightness, for the panel level
+    type: float
+    initial_value: "0.0"
+  - id: preset_index             # index into the options list below
+    type: int
+    initial_value: "0"
+  - id: last_colour_preset
+    type: int
+    initial_value: "0"
+  - id: last_white_preset
+    type: int
+    initial_value: "6"
+
+select:
+  - platform: template
+    id: preset_select
+    name: Preset
+    icon: mdi:palette
+    optimistic: false
+    options:           # 0-5 colours, 6-9 whites (FIRST_WHITE in the scripts)
+      - Red
+      - Green
+      - Blue
+      - Yellow
+      - Purple
+      - Random
+      - Cold
+      - Chilly
+      - Luke
+      - Warm
+    lambda: return id(preset_select).at(id(preset_index));
+    set_action:
+      - lambda: |-
+          auto i = id(preset_select).index_of(x);
+          if (i.has_value()) id(preset_index) = *i;
+      - script.execute: apply_preset
+
+script:
+  - id: apply_preset
+    mode: restart
+    then:
+      - lambda: |-
+          static const int FIRST_WHITE = 6;
+          struct Rgb { float r, g, b; };
+          static const Rgb colours[] = {
+            {1, 0, 0}, {0, 1, 0}, {0, 0, 1}, {1, 1, 0}, {1, 0, 1},
+          };
+          static const float whites[] = {153, 275, 400, 588};   // mireds
+
+          int i = id(preset_index);
+          auto call = id(my_light).turn_on();
+          if (i < FIRST_WHITE) {
+            id(last_colour_preset) = i;
+            if (i == 5) {
+              call.set_effect("Fast Random");
+            } else {
+              call.set_rgb(colours[i].r, colours[i].g, colours[i].b);
+              call.set_effect("None");
+            }
+          } else {
+            id(last_white_preset) = i;
+            call.set_color_temperature(whites[i - FIRST_WHITE]);
+            call.set_effect("None");
+          }
+          call.perform();
+          id(preset_select).publish_state(id(preset_select).at(i).value());
+
+  - id: next_preset            # colour button tap
+    then:
+      - lambda: |-
+          static const int FIRST_WHITE = 6, COUNT = 10;
+          int i = id(preset_index) + 1;
+          if (id(preset_index) < FIRST_WHITE) { if (i >= FIRST_WHITE) i = 0; }
+          else if (i >= COUNT) i = FIRST_WHITE;
+          id(preset_index) = i;
+      - script.execute: apply_preset
+
+  - id: next_group             # colour button hold
+    then:
+      - lambda: |-
+          id(preset_index) = id(preset_index) < 6 ? id(last_white_preset) : id(last_colour_preset);
+      - script.execute: apply_preset
+
+  # Panel lit with brightness level when on; only the power LED in night mode.
+  - id: update_front_panel
+    mode: restart
+    then:
+      - front_panel.turn_off_leds: ALL
+      - if:
+          condition:
+            or:
+              - text_sensor.state: { id: my_light_mode, state: rgb }
+              - text_sensor.state: { id: my_light_mode, state: white }
+          then:
+            - front_panel.turn_on_leds: [POWER, COLOR]
+            - front_panel.set_level: !lambda return id(current_brightness);
+      - if:
+          condition:
+            text_sensor.state: { id: my_light_mode, state: night }
+          then:
+            - front_panel.turn_on_leds: [POWER]
+      - front_panel.update_leds:
+
+# --------------------------------------------------------------------------
+# Front panel
+#  * Tap power: toggle      * Tap colour: next preset     * Slider: brightness
+#  * Hold power 0.8–5 s, release: "hold" event   * Hold 5 s: "long_hold" event
+# --------------------------------------------------------------------------
+
+event:
+  - platform: template
+    id: power_button_event
+    name: Power Button
+    icon: mdi:gesture-tap-hold
+    event_types: [hold, long_hold]
+
+binary_sensor:
+  - platform: xiaomi_bslamp2
+    id: my_power_button
+    for: POWER_BUTTON
+    on_multi_click:
+      # Each timing is an independent trigger: keep the ranges from overlapping.
+      - timing: [ON for at most 0.8s]
+        then:
+          - light.toggle: my_light
+      - timing: [ON for 0.8s to 5s]          # fires on release
+        then:
+          - event.trigger: { id: power_button_event, event_type: hold }
+      - timing: [ON for at least 5s]         # fires at 5 s, still held
+        then:
+          - event.trigger: { id: power_button_event, event_type: long_hold }
+
+  - platform: xiaomi_bslamp2
+    id: my_color_button
+    for: COLOR_BUTTON
+    on_multi_click:
+      - timing: [ON for at most 0.6s]
+        then:
+          - script.execute: next_preset
+      - timing: [ON for at least 0.6s]
+        then:
+          - script.execute: next_group
+
+sensor:
+  # 0.02–1.00; starts at 2% so the slider never drops into night light.
+  - platform: xiaomi_bslamp2
+    id: my_slider_level
+    range_from: 0.02
+    on_value:
+      then:
+        - light.turn_on:
+            id: my_light
+            brightness: !lambda return x;
+
+# --------------------------------------------------------------------------
+# Night light calibration (live tuning from HA; values survive reboots)
+# --------------------------------------------------------------------------
+
+number:
+  - platform: template
+    id: night_light_tint
+    name: Night Light Tint
+    icon: mdi:palette
+    entity_category: config
+    mode: slider
+    optimistic: true
+    restore_value: true
+    min_value: -10
+    max_value: 10
+    step: 0.1
+    initial_value: 0
+    on_value:
+      - xiaomi_bslamp2.night_light.calibrate: { id: my_light, tint: !lambda return x; }
+  - platform: template
+    id: night_light_warmth
+    name: Night Light Temperature
+    icon: mdi:thermometer
+    entity_category: config
+    mode: slider
+    optimistic: true
+    restore_value: true
+    min_value: -10
+    max_value: 20
+    step: 0.1
+    initial_value: 0
+    on_value:
+      - xiaomi_bslamp2.night_light.calibrate: { id: my_light, warmth: !lambda return x; }
+  - platform: template
+    id: night_light_level
+    name: Night Light Level
+    icon: mdi:brightness-6
+    entity_category: config
+    mode: slider
+    optimistic: true
+    restore_value: true
+    min_value: -10
+    max_value: 20
+    step: 0.1
+    initial_value: 0
+    on_value:
+      - xiaomi_bslamp2.night_light.calibrate: { id: my_light, level: !lambda return x; }

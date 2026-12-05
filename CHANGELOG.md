@@ -4,6 +4,21 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [lean] (BlairC1 fork, based on 2026.10.0)
+
+### Removed
+- Custom `XiaomiBslamp2LightState` class and the `light.disco_on` / `light.disco_off`
+  actions (relied on ESPHome light internals).
+- Light presets (`presets:`, `preset.activate`) — now done in YAML with a template select.
+- The `night_calibration` raw RGB option and all YAML packages.
+
+### Added
+- `xiaomi_bslamp2.light.show_direct` and `xiaomi_bslamp2.light.restore` actions.
+- `night_light: {tint, warmth, level}` light option and the
+  `xiaomi_bslamp2.night_light.calibrate` action (same scale as the old
+  night_light_calibration package, using a real exp() instead of an approximation).
+- Complete single-file `example.yaml`.
+
 ## [2026.10.0]
 
 ### Fixed
