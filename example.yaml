@@ -56,8 +56,7 @@ ota:
         - xiaomi_bslamp2.light.show_direct: { id: my_light, blue: 100%, brightness: 2% }
     on_progress:
       then:
-        - front_panel.set_level: !lambda return x / 100.0f;
-        - front_panel.update_leds:
+        - output.set_level: { id: front_panel_level, level: !lambda return x / 100.0f; }
     on_end:
       then:
         - xiaomi_bslamp2.light.show_direct: { id: my_light, green: 100%, brightness: 2% }
@@ -105,9 +104,17 @@ output:
   - platform: gpio
     id: output_master2
     pin: { number: GPIO4, mode: OUTPUT }
-  # Front panel illumination + level indicator (needed by front_panel.* actions)
+  # Front panel: slider illumination (0-100%) and the two button LEDs.
+  # Driven with the standard output.* actions.
   - platform: xiaomi_bslamp2
-    id: my_front_panel_illumination
+    id: front_panel_level
+    led: LEVEL
+  - platform: xiaomi_bslamp2
+    id: power_led
+    led: POWER
+  - platform: xiaomi_bslamp2
+    id: color_led
+    led: COLOR
 
 xiaomi_bslamp2:
   light:
@@ -137,12 +144,15 @@ light:
       tint: 0
       warmth: 0
       level: 0
-    on_brightness:
-      then:
-        - globals.set:
-            id: current_brightness
-            value: !lambda return x;
-        - script.execute: update_front_panel
+    # Target brightness (not the mid-transition value), so the panel level
+    # jumps straight to where you touched the slider.
+    on_state:
+      - globals.set:
+          id: current_brightness
+          value: !lambda |-
+            auto &target = id(my_light).remote_values;
+            return target.is_on() ? target.get_brightness() : 0.0f;
+      - script.execute: update_front_panel
     effects:
       - random:
           name: Slow Random
@@ -158,6 +168,8 @@ text_sensor:
   - platform: xiaomi_bslamp2
     id: my_light_mode
     name: Light Mode
+    on_value:
+      - script.execute: update_front_panel   # mode is known once the transition starts
 
 # --------------------------------------------------------------------------
 # Presets — a select entity in HA, and the colour button on the lamp.
@@ -254,50 +266,71 @@ script:
   - id: update_front_panel
     mode: restart
     then:
-      - front_panel.turn_off_leds: ALL
       - if:
           condition:
             or:
               - text_sensor.state: { id: my_light_mode, state: rgb }
               - text_sensor.state: { id: my_light_mode, state: white }
           then:
-            - front_panel.turn_on_leds: [POWER, COLOR]
-            - front_panel.set_level: !lambda return id(current_brightness);
-      - if:
-          condition:
-            text_sensor.state: { id: my_light_mode, state: night }
-          then:
-            - front_panel.turn_on_leds: [POWER]
-      - front_panel.update_leds:
+            - output.turn_on: power_led
+            - output.turn_on: color_led
+            - output.set_level: { id: front_panel_level, level: !lambda return id(current_brightness); }
+          else:
+            - output.turn_off: color_led
+            - output.set_level: { id: front_panel_level, level: 0 }
+            - if:
+                condition:
+                  text_sensor.state: { id: my_light_mode, state: night }
+                then:
+                  - output.turn_on: power_led
+                else:
+                  - output.turn_off: power_led
 
 # --------------------------------------------------------------------------
 # Front panel
-#  * Tap power: toggle      * Tap colour: next preset     * Slider: brightness
-#  * Hold power 0.8–5 s, release: "hold" event   * Hold 5 s: "long_hold" event
+#  * Power, 1 tap: this lamp (local, works without HA)
+#  * Power, 2 taps: both bedside lamps   * 3 taps: bedroom lights
+#    (2 and 3 taps are Power Button events, handled by an HA automation)
+#  * Tap colour: next preset; hold colour: switch group   * Slider: brightness
 # --------------------------------------------------------------------------
 
 event:
   - platform: template
     id: power_button_event
     name: Power Button
-    icon: mdi:gesture-tap-hold
-    event_types: [hold, long_hold]
+    icon: mdi:gesture-double-tap
+    event_types: [double_tap, triple_tap]
 
 binary_sensor:
   - platform: xiaomi_bslamp2
     id: my_power_button
     for: POWER_BUTTON
     on_multi_click:
-      # Each timing is an independent trigger: keep the ranges from overlapping.
-      - timing: [ON for at most 0.8s]
+      # Each timing is its own trigger. A tap is a press of up to 0.5 s and a
+      # gap over 0.4 s ends the sequence. When a longer sequence carries on,
+      # the shorter ones fail and go into a 1 s cooldown, so 3 taps never
+      # also fire 1 or 2. The price: a single tap acts 0.4 s after release.
+      - timing:
+          - ON for at most 0.5s
+          - OFF for at least 0.4s
         then:
           - light.toggle: my_light
-      - timing: [ON for 0.8s to 5s]          # fires on release
+      - timing:
+          - ON for at most 0.5s
+          - OFF for at most 0.4s
+          - ON for at most 0.5s
+          - OFF for at least 0.4s
         then:
-          - event.trigger: { id: power_button_event, event_type: hold }
-      - timing: [ON for at least 5s]         # fires at 5 s, still held
+          - event.trigger: { id: power_button_event, event_type: double_tap }
+      - timing:
+          - ON for at most 0.5s
+          - OFF for at most 0.4s
+          - ON for at most 0.5s
+          - OFF for at most 0.4s
+          - ON for at most 0.5s
+          - OFF for at least 0.4s
         then:
-          - event.trigger: { id: power_button_event, event_type: long_hold }
+          - event.trigger: { id: power_button_event, event_type: triple_tap }
 
   - platform: xiaomi_bslamp2
     id: my_color_button

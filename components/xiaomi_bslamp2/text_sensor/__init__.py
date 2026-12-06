@@ -27,10 +27,10 @@ CONFIG_SCHEMA = (
 )
 
 
-def to_code(config):
+async def to_code(config):
     var = cg.new_Pvariable(config[CONF_ID])
-    yield cg.register_component(var, config)
-    yield text_sensor.register_text_sensor(var, config)
+    await cg.register_component(var, config)
+    await text_sensor.register_text_sensor(var, config)
 
-    parent_var = yield cg.get_variable(config[CONF_OUTPUT_ID])
+    parent_var = await cg.get_variable(config[CONF_OUTPUT_ID])
     cg.add(var.set_parent(parent_var))

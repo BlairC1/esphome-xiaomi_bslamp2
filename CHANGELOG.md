@@ -13,6 +13,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The `night_calibration` raw RGB option and all YAML packages.
 
 ### Changed
+- Front panel LEDs are now standard outputs (`led: LEVEL` float output for the
+  slider, `led: POWER` / `led: COLOR` binary outputs), driven with the stock
+  `output.*` actions. The `front_panel.*` actions are gone.
+- The light no longer has `on_brightness`; use the stock `on_state` trigger and
+  read `remote_values` (see example.yaml).
+- The hub takes any float / binary output for the LED channels and master
+  switches, instead of the LEDC and GPIO output classes specifically.
+- All platforms use async code generation; no direct voluptuous import.
 - RGB mode uses a small fitted model (gamma + 3x3 LED balance matrix + low-brightness
   floor) instead of the 7x24x2 measured lookup table. Fitted to that table: ~1% mean
   error in drive. White and primaries exact; secondary colours lack the small

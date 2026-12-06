@@ -11,6 +11,9 @@
 >   the light, plus the `xiaomi_bslamp2.night_light.calibrate` action for live
 >   tuning. Replaces the `night_calibration` RGB option and the calibration package.
 > - No YAML packages; `example.yaml` is a complete single-file config.
+> - Front panel LEDs are standard outputs (`led: LEVEL | POWER | COLOR`) driven
+>   with `output.*` actions, instead of the `front_panel.*` actions.
+> - No `on_brightness` trigger on the light; use the stock `on_state`.
 >
 > - RGB colours come from a small model fitted to upstream's measured table
 >   instead of the table itself (~1% mean error; white mode still uses the table).

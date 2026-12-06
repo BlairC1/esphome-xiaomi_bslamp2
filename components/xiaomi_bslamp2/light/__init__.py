@@ -2,21 +2,19 @@ import esphome.codegen as cg
 import esphome.config_validation as cv
 from esphome import automation
 from esphome.components import light
-from esphome.const import CONF_ID, CONF_OUTPUT_ID, CONF_TRIGGER_ID, CONF_RED, CONF_GREEN, CONF_BLUE, CONF_BRIGHTNESS
+from esphome.const import CONF_ID, CONF_OUTPUT_ID, CONF_RED, CONF_GREEN, CONF_BLUE, CONF_BRIGHTNESS
 from .. import bslamp2_ns, CODEOWNERS, CONF_LIGHT_HAL_ID, LightHAL
 
 __all__ = ["CODEOWNERS"]
 
 DEPENDENCIES = ["xiaomi_bslamp2"]
 
-CONF_ON_BRIGHTNESS = "on_brightness"
 CONF_NIGHT_LIGHT = "night_light"
 CONF_TINT = "tint"
 CONF_WARMTH = "warmth"
 CONF_LEVEL = "level"
 
 XiaomiBslamp2LightOutput = bslamp2_ns.class_("XiaomiBslamp2LightOutput", light.LightOutput, cg.Component)
-BrightnessTrigger = bslamp2_ns.class_("BrightnessTrigger", automation.Trigger.template(cg.float_))
 NightLightCalibrateAction = bslamp2_ns.class_("NightLightCalibrateAction", automation.Action)
 ShowDirectAction = bslamp2_ns.class_("ShowDirectAction", automation.Action)
 RestoreStateAction = bslamp2_ns.class_("RestoreStateAction", automation.Action)
@@ -37,9 +35,6 @@ CONFIG_SCHEMA = light.light_schema(
     {
         cv.GenerateID(CONF_LIGHT_HAL_ID): cv.use_id(LightHAL),
         cv.Optional(CONF_NIGHT_LIGHT, default={}): NIGHT_LIGHT_SCHEMA,
-        cv.Optional(CONF_ON_BRIGHTNESS): automation.validate_automation(
-            {cv.GenerateID(CONF_TRIGGER_ID): cv.declare_id(BrightnessTrigger)}
-        ),
     }
 )
 
@@ -52,10 +47,6 @@ async def to_code(config):
 
     nl = config[CONF_NIGHT_LIGHT]
     cg.add(output_var.set_night_light_calibration(nl[CONF_TINT], nl[CONF_WARMTH], nl[CONF_LEVEL]))
-
-    for conf in config.get(CONF_ON_BRIGHTNESS, []):
-        trigger = cg.new_Pvariable(conf[CONF_TRIGGER_ID], output_var)
-        await automation.build_automation(trigger, [(float, "x")], conf)
 
 
 # xiaomi_bslamp2.night_light.calibrate:

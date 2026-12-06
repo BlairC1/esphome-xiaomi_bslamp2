@@ -1,8 +1,7 @@
 import esphome.codegen as cg
 import esphome.config_validation as cv
 from esphome import pins
-from esphome.components.ledc.output import LEDCOutput
-from esphome.components.gpio.output import GPIOBinaryOutput
+from esphome.components import output
 from esphome.components.i2c import I2CBus, I2CDevice
 from esphome.core import Version
 from esphome.const import (
@@ -16,7 +15,6 @@ from esphome.const import (
     CONF_TRIGGER_PIN,
     __version__,
 )
-from voluptuous import Invalid
 
 CODEOWNERS = ["@mmakaay"]
 
@@ -55,7 +53,7 @@ def check_version_compatibility(config):
     esphome_version = parsed.major, parsed.minor, parsed.patch
 
     if esphome_version < (2026, 10, 0):
-        raise Invalid(
+        raise cv.Invalid(
             "This xiaomi_bslamp2 component requires at least ESPHome "
             + "version 2026.10.0; Please upgrade ESPHome and try again."
         )
@@ -70,12 +68,12 @@ CONFIG_SCHEMA = cv.All(
             cv.Required(CONF_LIGHT): cv.Schema(
                 {
                     cv.GenerateID(CONF_LIGHT_HAL_ID): cv.declare_id(LightHAL),
-                    cv.Required(CONF_RED): cv.use_id(LEDCOutput),
-                    cv.Required(CONF_GREEN): cv.use_id(LEDCOutput),
-                    cv.Required(CONF_BLUE): cv.use_id(LEDCOutput),
-                    cv.Required(CONF_WHITE): cv.use_id(LEDCOutput),
-                    cv.Required(CONF_MASTER1): cv.use_id(GPIOBinaryOutput),
-                    cv.Required(CONF_MASTER2): cv.use_id(GPIOBinaryOutput),
+                    cv.Required(CONF_RED): cv.use_id(output.FloatOutput),
+                    cv.Required(CONF_GREEN): cv.use_id(output.FloatOutput),
+                    cv.Required(CONF_BLUE): cv.use_id(output.FloatOutput),
+                    cv.Required(CONF_WHITE): cv.use_id(output.FloatOutput),
+                    cv.Required(CONF_MASTER1): cv.use_id(output.BinaryOutput),
+                    cv.Required(CONF_MASTER2): cv.use_id(output.BinaryOutput),
                 }
             ),
             # Front panel I2C

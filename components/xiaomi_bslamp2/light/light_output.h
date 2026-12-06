@@ -5,7 +5,6 @@
 #include "color_handler_chain.h"
 #include "light_transformer.h"
 #include "esphome/core/component.h"
-#include "esphome/components/ledc/ledc_output.h"
 #include "esphome/core/helpers.h"
 #include "esphome/core/log.h"
 #include <cmath>

@@ -1,7 +1,7 @@
 #pragma once
 
-#include "esphome/components/gpio/output/gpio_binary_output.h"
-#include "esphome/components/ledc/ledc_output.h"
+#include "esphome/components/output/binary_output.h"
+#include "esphome/components/output/float_output.h"
 #include "esphome/core/component.h"
 
 namespace esphome {
@@ -38,12 +38,12 @@ class GPIOOutputValues {
 
 class LightHAL : public Component, public GPIOOutputValues {
  public:
-  void set_red_pin(ledc::LEDCOutput *pin) { red_pin_ = pin; }
-  void set_green_pin(ledc::LEDCOutput *pin) { green_pin_ = pin; }
-  void set_blue_pin(ledc::LEDCOutput *pin) { blue_pin_ = pin; }
-  void set_white_pin(ledc::LEDCOutput *pin) { white_pin_ = pin; }
-  void set_master1_pin(gpio::GPIOBinaryOutput *pin) { master1_pin_ = pin; }
-  void set_master2_pin(gpio::GPIOBinaryOutput *pin) { master2_pin_ = pin; }
+  void set_red_pin(output::FloatOutput *pin) { red_pin_ = pin; }
+  void set_green_pin(output::FloatOutput *pin) { green_pin_ = pin; }
+  void set_blue_pin(output::FloatOutput *pin) { blue_pin_ = pin; }
+  void set_white_pin(output::FloatOutput *pin) { white_pin_ = pin; }
+  void set_master1_pin(output::BinaryOutput *pin) { master1_pin_ = pin; }
+  void set_master2_pin(output::BinaryOutput *pin) { master2_pin_ = pin; }
 
   /**
    * Turn on the master switch for the LEDs.
@@ -96,12 +96,12 @@ class LightHAL : public Component, public GPIOOutputValues {
 
  protected:
   bool is_on_{false};
-  ledc::LEDCOutput *red_pin_;
-  ledc::LEDCOutput *green_pin_;
-  ledc::LEDCOutput *blue_pin_;
-  ledc::LEDCOutput *white_pin_;
-  gpio::GPIOBinaryOutput *master1_pin_;
-  gpio::GPIOBinaryOutput *master2_pin_;
+  output::FloatOutput *red_pin_;
+  output::FloatOutput *green_pin_;
+  output::FloatOutput *blue_pin_;
+  output::FloatOutput *white_pin_;
+  output::BinaryOutput *master1_pin_;
+  output::BinaryOutput *master2_pin_;
 };
 
 }  // namespace bslamp2

@@ -10,28 +10,6 @@ namespace xiaomi {
 namespace bslamp2 {
 
 /**
- * Fires with the target brightness (0 when off, rounded to 1%) whenever it
- * changes. Uses the target rather than the mid-transition value, so the
- * front panel level can jump straight to where the slider was touched.
- */
-class BrightnessTrigger : public Trigger<float> {
- public:
-  explicit BrightnessTrigger(XiaomiBslamp2LightOutput *parent) {
-    parent->add_on_state_callback([this](light::LightColorValues values) {
-      auto new_brightness = values.get_state() == 0 ? 0.0f : values.get_brightness();
-      new_brightness = roundf(new_brightness * 100.0f) / 100.0f;
-      if (last_brightness_ != new_brightness) {
-        last_brightness_ = new_brightness;
-        this->trigger(new_brightness);
-      }
-    });
-  }
-
- protected:
-  float last_brightness_ = -1.0f;
-};
-
-/**
  * xiaomi_bslamp2.night_light.calibrate: change the night light tint at
  * runtime. Values that are not given keep their current setting.
  */
