@@ -12,6 +12,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Light presets (`presets:`, `preset.activate`) — now done in YAML with a template select.
 - The `night_calibration` raw RGB option and all YAML packages.
 
+### Changed
+- RGB mode uses a small fitted model (gamma + 3x3 LED balance matrix + low-brightness
+  floor) instead of the 7x24x2 measured lookup table. Fitted to that table: ~1% mean
+  error in drive. White and primaries exact; secondary colours lack the small
+  third-LED tint the original firmware adds. Also removes upstream's ring
+  interpolation bug (it interpolated a ring with itself).
+
 ### Added
 - `xiaomi_bslamp2.light.show_direct` and `xiaomi_bslamp2.light.restore` actions.
 - `night_light: {tint, warmth, level}` light option and the

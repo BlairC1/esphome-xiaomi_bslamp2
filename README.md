@@ -12,7 +12,10 @@
 >   tuning. Replaces the `night_calibration` RGB option and the calibration package.
 > - No YAML packages; `example.yaml` is a complete single-file config.
 >
-> Colour tables, transitions, night light and the front panel driver are unchanged.
+> - RGB colours come from a small model fitted to upstream's measured table
+>   instead of the table itself (~1% mean error; white mode still uses the table).
+>
+> White-light tables, transitions, night light and the front panel driver are unchanged.
 
 # ESPHome support for Xiaomi Mijia Bedside Lamp 2
 
